@@ -1,0 +1,17 @@
+{
+  "name": "local-video-manager",
+  "version": "1.0.0",
+  "description": "本地视频管理工具：扫描/索引/缩略图/本地服务与网页浏览管理",
+  "type": "commonjs",
+  "bin": {
+    "video-build": "build.js"
+  },
+  "scripts": {
+    "build": "node build.js",
+    "serve": "node serve.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>本地视频管理</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-row">
+      <div class="header-left">
+        <h1 class="app-title">🎬 本地视频管理</h1>
+        <div class="mode-switch" id="modeSwitch" role="group" aria-label="浏览模式">
+          <button type="button" data-mode="local" class="active" title="本地模式（保留全部原有功能）">🖥 本地</button>
+          <button type="button" data-mode="lan" title="局域网模式（仅网页播放，隐藏本地播放器与打开目录）">🌐 局域网</button>
+          <button type="button" data-mode="mobile" title="手机模式（适配手机屏幕，仅网页播放，隐藏本地播放器与打开目录）">📱 手机</button>
+        </div>
+      </div>
+      <div class="header-stats" id="stats"></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-box">
+        <input id="search" type="search" placeholder="搜索：标题 / 备注 / 文件名 / 路径 / 标签 / 分组，-词 排除…" autocomplete="off" />
+      </div>
+
+      <label class="tb-field">
+        排序
+        <select id="sort">
+          <option value="name">名称</option>
+          <option value="size">大小</option>
+          <option value="duration">时长</option>
+          <option value="mtime">修改时间</option>
+          <option value="resolution">分辨率</option>
+          <option value="bitrate">码率</option>
+          <option value="dir">目录</option>
+          <option value="rating">评分</option>
+          <option value="playCount">播放次数</option>
+        </select>
+      </label>
+      <button id="sortDir" class="btn-icon" title="切换升/降序" data-dir="asc">↑</button>
+
+      <label class="tb-field">
+        标签
+        <select id="tagSelect">
+          <option value="">全部标签</option>
+        </select>
+      </label>
+
+      <label class="tb-field">
+        分组
+        <select id="groupSelect" title="按自定义分组筛选视频">
+          <option value="">全部分组</option>
+        </select>
+      </label>
+
+      <label class="tb-field">
+        归类
+        <select id="groupBy" title="改变主区域的分段展示方式（不会隐藏视频）">
+          <option value="none">不分组</option>
+          <option value="dir">按目录</option>
+          <option value="group">按自定义分组</option>
+          <option value="tag">按标签</option>
+        </select>
+      </label>
+
+      <label class="tb-check">
+        <input type="checkbox" id="favOnly" /> 仅收藏
+      </label>
+
+      <div class="view-switch" id="viewSwitch" title="视图切换">
+        <button data-view="grid" class="active" title="网格卡（刮擦预览）">▦ 网格</button>
+        <button data-view="quad" title="四格平铺（2×2 静态 4 帧）">⊞ 四格</button>
+        <button data-view="nine" title="九格平铺（3×3 静态 9 帧）">⊟ 九格</button>
+        <button data-view="list" title="紧凑列表">☰ 列表</button>
+      </div>
+
+      <div class="select-tools">
+        <button id="selectAllBtn" class="btn-ghost" title="选中当前筛选结果中的全部视频">全选当前结果</button>
+        <button id="clearSelectBtn" class="btn-ghost" title="清空已选视频">清空选择</button>
+        <span id="selectCount" class="select-count" hidden></span>
+      </div>
+
+      <div class="tb-spacer"></div>
+
+      <span id="persistBadge" class="persist-badge" title="用户数据存储方式"></span>
+      <button id="libraryBtn" class="btn-ghost" title="设置、媒体库文件夹、播放器与数据管理">⚙ 设置</button>
+    </div>
+
+    <div class="toolbar filter-row">
+      <div class="res-chips" id="resChips" title="清晰度多选（短边判定）">
+        <button class="chip res-chip tier-4k" data-tier="4K">4K</button>
+        <button class="chip res-chip tier-2k" data-tier="2K">2K</button>
+        <button class="chip res-chip tier-1080" data-tier="1080P">1080P</button>
+        <button class="chip res-chip tier-720" data-tier="720P">720P</button>
+        <button class="chip res-chip tier-sd" data-tier="标清">标清</button>
+        <button class="chip res-chip tier-unknown" data-tier="未知">未知</button>
+      </div>
+
+      <label class="tb-field">
+        方向
+        <select id="orientation">
+          <option value="all">全部</option>
+          <option value="横屏">横屏</option>
+          <option value="竖屏">竖屏</option>
+          <option value="方形">方形</option>
+        </select>
+      </label>
+
+      <div class="duration-chips" id="durationChips" title="按时长筛选">
+        <span class="chip-label">时长</span>
+        <button class="chip" data-bucket="lt1">1分钟以下</button>
+        <button class="chip" data-bucket="1to10">1-10分钟</button>
+        <button class="chip" data-bucket="10to60">10分钟-1小时</button>
+        <button class="chip" data-bucket="gt60">1小时以上</button>
+      </div>
+
+      <label class="tb-field">
+        体积
+        <select id="sizePreset">
+          <option value="all">全部</option>
+          <option value="gt100">&gt;100MB</option>
+          <option value="gt500">&gt;500MB</option>
+          <option value="gt2048">&gt;2GB</option>
+          <option value="lt50">&lt;50MB</option>
+          <option value="custom">自定义</option>
+        </select>
+      </label>
+      <input id="sizeMinMB" class="size-input" type="number" min="0" step="1" placeholder="最小 MB" title="自定义最小体积（MB，不含边界）" />
+      <span class="size-sep">–</span>
+      <input id="sizeMaxMB" class="size-input" type="number" min="0" step="1" placeholder="最大 MB" title="自定义最大体积（MB，不含边界）" />
+
+      <label class="tb-field">
+        状态
+        <select id="statusFilter">
+          <option value="all">全部</option>
+          <option value="unorganized">未整理</option>
+          <option value="organized">已整理</option>
+          <option value="favOnly">仅收藏</option>
+          <option value="duplicates">有重复文件</option>
+          <option value="thumbError">缩略图异常</option>
+        </select>
+      </label>
+
+      <button id="clearFiltersBtn" type="button" class="btn-ghost clear-filters-btn" title="清除目录、搜索、清晰度、方向、时长、体积、状态、分组、归类与标签等全部筛选" disabled>✕ 清除筛选</button>
+    </div>
+
+    <div class="chip-filter-row">
+      <div class="tag-filter" id="tagFilter"></div>
+      <div class="tag-filter group-filter" id="groupFilter"></div>
+    </div>
+  </header>
+
+  <div class="layout" id="layout">
+    <aside class="sidebar" id="dirSidebar">
+      <div class="sidebar-head">
+        <span class="sidebar-title">📂 目录树</span>
+        <button id="sidebarToggle" class="btn-icon sidebar-toggle" title="收起/展开目录树">⟨</button>
+      </div>
+      <div class="sidebar-body">
+        <input id="dirSearch" type="search" placeholder="过滤目录名…" autocomplete="off" />
+        <button id="dirAllBtn" class="dir-all active">
+          <span class="dir-all-name">🗂 全部目录</span>
+          <span class="dir-stats" id="dirAllStats"></span>
+        </button>
+        <div id="dirTreeRoot" class="dir-tree"></div>
+      </div>
+    </aside>
+
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+    <main class="main-area">
+      <div id="lanInfoBar" class="lan-info-bar" hidden>
+        <span id="lanInfoText" class="lan-info-text"></span>
+        <div id="lanInfoActions" class="lan-info-actions"></div>
+        <button id="lanInfoCloseBtn" type="button" class="btn-ghost lan-info-close" title="收起提示">✕</button>
+      </div>
+
+      <div class="scope-bar">
+        <button id="drawerToggle" class="btn-icon drawer-toggle" title="打开目录树">📂</button>
+        <nav id="breadcrumb" class="breadcrumb" aria-label="目录路径"></nav>
+        <label class="tb-check scope-subdirs">
+          <input type="checkbox" id="includeSubdirs" checked /> 含子目录
+        </label>
+        <button id="openDirBtn" class="btn-ghost local-only" disabled title="在系统文件管理器中打开当前目录">打开真实目录</button>
+      </div>
+
+      <div class="main-controls" id="mainControls">
+        <div class="main-sort-bar" id="mainSortBar" title="对当前筛选结果排序（再次点击当前项切换升/降序）">
+          <span class="main-ctrl-label">排序</span>
+          <button type="button" class="chip main-sort-btn active" data-sort="name">名称 <span class="sort-arrow">↑</span></button>
+          <button type="button" class="chip main-sort-btn" data-sort="mtime">时间 <span class="sort-arrow"></span></button>
+          <button type="button" class="chip main-sort-btn" data-sort="size">大小 <span class="sort-arrow"></span></button>
+          <button type="button" class="chip main-sort-btn" data-sort="resolution">分辨率 <span class="sort-arrow"></span></button>
+        </div>
+
+        <div class="main-page-tools">
+          <label class="tb-field">
+            每页
+            <select id="pageSizeSelect" title="每页显示视频数量">
+              <option value="24">24 部</option>
+              <option value="48">48 部</option>
+              <option value="60" selected>60 部</option>
+              <option value="120">120 部</option>
+              <option value="240">240 部</option>
+            </select>
+          </label>
+          <span id="pageRangeInfo" class="page-range-info"></span>
+        </div>
+      </div>
+
+      <div id="grid"></div>
+      <div id="paginationBar" class="pagination-bar" hidden>
+        <div class="page-nav" id="pageNav"></div>
+        <div class="page-jump">
+          <span>跳至</span>
+          <input id="pageJumpInput" type="number" min="1" step="1" aria-label="页码" />
+          <button type="button" id="pageJumpBtn" class="btn-ghost">确定</button>
+        </div>
+      </div>
+      <div id="empty" class="empty-state" hidden>
+        <p id="emptyMsg">没有匹配的视频。</p>
+      </div>
+    </main>
+  </div>
+
+  <!-- 详情弹窗 -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true">
+      <button class="modal-close" data-close title="关闭">✕</button>
+      <div class="modal-shortcuts">↑/k 上一部 · ↓/j 下一部 · ←/→ 切帧 · 1-9 快捷标签 · f 收藏 · Space 网页播/停 · Enter 外播 · e 定位 · Esc 关闭</div>
+      <div class="modal-body">
+        <div class="modal-media">
+          <div class="media-main">
+            <img id="mThumb" alt="缩略图" />
+            <video id="mVideo" class="modal-video" controls preload="metadata" hidden></video>
+            <div id="mVideoError" class="video-error-banner" hidden>
+              <span>浏览器不支持该视频编码，可点击「外部播放器」打开</span>
+              <button id="mVideoFallbackBtn" class="btn-secondary local-only">🖥 用外部播放器打开</button>
+            </div>
+            <button class="nav-arrow nav-prev" id="mPrev" title="上一帧">‹</button>
+            <button class="nav-arrow nav-next" id="mNext" title="下一帧">›</button>
+          </div>
+          <div class="cover-row">
+            <button id="setCoverBtn" class="btn-secondary set-cover-btn">🖼 设为封面</button>
+            <span class="cover-tip">九宫格每帧也有「设为封面」按钮；双击帧同样可设封面</span>
+          </div>
+          <div class="grid-nav">
+            <button class="nav-arrow grid-arrow" id="gPrev" title="上一帧">‹</button>
+            <div class="frame-grid" id="mGrid"></div>
+            <button class="nav-arrow grid-arrow" id="gNext" title="下一帧">›</button>
+          </div>
+        </div>
+        <div class="modal-info">
+          <h2 id="mName" class="modal-name"></h2>
+          <div class="modal-actions">
+            <button id="webPlayBtn" class="btn-primary" title="网页内嵌流式播放（GET /api/stream，支持进度拖拽）">▶ 网页播放</button>
+            <button id="playBtn" class="btn-secondary local-only" title="后端直连唤起系统默认或自定义外部播放器（POST /api/open）">🖥 外部播放器</button>
+            <button id="revealBtn" class="btn-secondary local-only">📁 打开所在文件夹</button>
+            <a id="fileLink" class="btn-link local-only" target="_blank" rel="noopener">file:// 链接</a>
+          </div>
+          <div class="modal-fav-row">
+            <button id="favToggle" class="btn-fav">☆ 收藏</button>
+            <div id="ratingStars" class="rating-stars" title="评分"></div>
+          </div>
+
+          <dl class="meta-list" id="metaList"></dl>
+
+          <div id="duplicatesPanel" class="dup-panel" hidden>
+            <div class="editor-label">重复文件（同内容，含于其它路径）</div>
+            <div id="duplicatesList" class="dup-list"></div>
+          </div>
+
+          <div class="editor-block">
+            <label class="editor-label" for="titleInput">别名（优先显示）</label>
+            <input id="titleInput" class="tag-input" type="text" placeholder="自定义标题，留空则用文件名…" />
+          </div>
+
+          <div class="editor-block">
+            <label class="editor-label" for="noteInput">备注</label>
+            <textarea id="noteInput" class="tag-input note-input" rows="2" placeholder="备注信息（可被搜索）…"></textarea>
+          </div>
+
+          <div class="editor-block">
+            <label class="editor-label">标签</label>
+            <div id="quickTagBar" class="quick-tag-bar" hidden></div>
+            <div id="tagEditor" class="tag-editor"></div>
+            <input id="tagInput" class="tag-input" type="text" placeholder="输入标签后回车添加…" />
+            <div class="quick-tag-tools">
+              <button id="quickTagSave" class="btn-ghost quick-save" title="把当前视频的标签存为快捷标签">⚡ 存为快捷标签</button>
+              <button id="quickTagConfigBtn" class="btn-ghost quick-save" title="编辑 1–9 号快捷标签槽位">⚙ 配置快捷标签</button>
+            </div>
+            <div id="quickTagEditor" class="quick-tag-editor" hidden>
+              <label class="editor-label" for="quickTagInput">快捷标签（逗号分隔，最多 9 个，对应数字键 1–9）</label>
+              <input id="quickTagInput" class="tag-input" type="text" placeholder="如：科幻, 珍藏, 待看…" />
+              <div class="quick-editor-actions">
+                <button id="quickTagApplyBtn" class="btn-primary">保存</button>
+                <button id="quickTagCancelBtn" class="btn-ghost">取消</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="editor-block">
+            <label class="editor-label">分组</label>
+            <div id="groupEditor" class="tag-editor"></div>
+            <input id="groupInput" class="tag-input" type="text" placeholder="输入分组名后回车添加…" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 批量操作悬浮栏（选中 ≥1 部时显示） -->
+  <div id="batchBar" class="batch-bar" hidden>
+    <span id="batchCount" class="batch-count">已选 0 部</span>
+    <button id="batchNinePlayBtn" type="button" class="btn-primary batch-nine-btn" title="弹出 3×3 九格窗口同时播放已选视频（最多 9 部）">⊞ 9格同播</button>
+    <div class="batch-group">
+      <input id="batchTagInput" class="batch-input" type="text" placeholder="标签（逗号分隔多个）…" />
+      <button id="batchAddTagBtn" class="btn-secondary" title="为已选视频批量添加标签">＋标签</button>
+      <button id="batchRemoveTagBtn" class="btn-secondary" title="从已选视频批量移除标签">－标签</button>
+    </div>
+    <div class="batch-group">
+      <input id="batchGroupInput" class="batch-input" type="text" placeholder="分组名（逗号分隔多个）…" />
+      <button id="batchAddGroupBtn" class="btn-secondary" title="为已选视频批量加入分组">＋分组</button>
+      <button id="batchRemoveGroupBtn" class="btn-secondary" title="将已选视频批量移出分组">－分组</button>
+    </div>
+    <div class="batch-group">
+      <button id="batchFavBtn" class="btn-secondary" title="批量收藏已选视频">★ 收藏</button>
+      <button id="batchUnfavBtn" class="btn-secondary" title="批量取消收藏已选视频">☆ 取消收藏</button>
+    </div>
+    <button id="batchClearBtn" class="btn-ghost" title="清空已选视频">清空选择</button>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- 设置与媒体库中心（统一全部配置项：媒体库/播放快捷键/数据维护） -->
+  <div id="libraryModal" class="modal" hidden>
+    <div class="modal-backdrop" data-lib-close></div>
+    <div class="modal-panel lib-panel" role="dialog" aria-modal="true" aria-label="设置与媒体库">
+      <button class="modal-close" data-lib-close title="关闭">✕</button>
+      <div class="lib-body">
+        <h2 class="lib-title">⚙ 设置与媒体库</h2>
+
+        <div id="settingsTabs" class="settings-tabs" role="tablist">
+          <button class="settings-tab active" data-tab="libraries" role="tab">📁 媒体库与扫描</button>
+          <button class="settings-tab" data-tab="scan" role="tab">🔍 扫描与缩略图</button>
+          <button class="settings-tab" data-tab="playback" role="tab">🎬 播放与快捷键</button>
+          <button class="settings-tab" data-tab="data" role="tab">💾 数据与维护</button>
+        </div>
+
+        <div id="libOfflineNotice" class="lib-offline" hidden>
+          <p>当前为离线 <code>file://</code> 模式：浏览器无法直接管理磁盘配置与触发扫描。
+            请运行 <code>start.vbs</code> / <code>node serve.js</code> 后访问 <code>http://localhost:8787/</code>；
+            或在命令行手动扫描目录：</p>
+          <div class="lib-offline-cmd">
+            <code id="libOfflineCmd">node build.js --dir "你的目录"</code>
+            <button id="libCopyCmdBtn" class="btn-ghost">复制命令</button>
+          </div>
+        </div>
+
+        <!-- Tab 1：媒体库与扫描 -->
+        <div id="tabLibraries" class="settings-pane">
+          <section class="lib-section">
+            <h3 class="lib-section-title">添加媒体库文件夹</h3>
+            <div class="lib-add-row">
+              <input id="libPathInput" class="lib-input" type="text"
+                     placeholder="输入目录路径，如 D:\Movies 或 \\NAS\Videos…" autocomplete="off" />
+              <button id="libPickBtn" class="btn-secondary" title="打开网页内置目录选择器">浏览…</button>
+            </div>
+            <div class="lib-add-row">
+              <input id="libTagsInput" class="lib-input" type="text"
+                     placeholder="默认标签（逗号分隔，可选；扫描时附加到该库新视频）…" autocomplete="off" />
+            </div>
+            <div class="lib-add-actions">
+              <button id="libAddScanBtn" class="btn-primary">添加并扫描</button>
+              <button id="libAddBtn" class="btn-secondary">仅添加到配置</button>
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">扫描控制与实时进度</h3>
+            <div class="lib-scan-controls">
+              <button id="libScanAllBtn" class="btn-primary" title="按已配置文件夹全部重新扫描，并清理不在配置中的历史索引">全部重新扫描</button>
+              <label class="tb-check" title="忽略已有缓存，全量重建元数据与缩略图">
+                <input type="checkbox" id="libForceCheck" /> 强制全量重建
+              </label>
+              <button id="libRefreshBtn" class="btn-ghost">刷新列表</button>
+            </div>
+            <div id="libScanBox" class="lib-scan-box" data-state="idle">
+              <div id="libScanTitle" class="lib-scan-title">空闲</div>
+              <div id="libScanProgressWrap" class="lib-progress-wrap">
+                <div id="libScanProgressBar" class="lib-progress-bar"></div>
+              </div>
+              <div id="libScanProgressText" class="lib-progress-text"></div>
+              <pre id="libScanLog" class="lib-scan-log"></pre>
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">已配置的媒体库文件夹</h3>
+            <div id="libList" class="lib-list"></div>
+          </section>
+
+          <section id="libOrphanBox" class="lib-section lib-orphan-box" hidden>
+            <div class="lib-orphan-head">
+              <h3 class="lib-section-title">未在配置中的历史索引目录</h3>
+              <button id="libCleanAllOrphansBtn" class="btn-secondary lib-danger-btn" title="清理所有不在上方媒体库配置内的历史视频索引与缩略图（用户标签保留）">一键清理全部历史目录</button>
+            </div>
+            <p class="lib-player-tip">以下目录来源于早期 CLI 扫描，已不在当前媒体库配置中（执行「全部重新扫描」或点击清理即可移除）：</p>
+            <div id="libOrphanList" class="lib-list"></div>
+          </section>
+        </div>
+
+        <!-- Tab 2：扫描与缩略图参数 -->
+        <div id="tabScan" class="settings-pane" hidden>
+          <section class="lib-section">
+            <h3 class="lib-section-title">扫描与哈希策略</h3>
+            <div class="scan-settings-grid">
+              <label class="scan-field">
+                <span>哈希模式</span>
+                <select id="setHashMode">
+                  <option value="fast">快速采样（默认，改名/改时间仍复用缓存）</option>
+                  <option value="full">全文件精确哈希（SHA-256，较慢）</option>
+                </select>
+              </label>
+              <label class="scan-field">
+                <span>并发处理数</span>
+                <input id="setConcurrency" type="number" min="1" max="32" step="1" />
+              </label>
+              <label class="scan-field">
+                <span>忽略小于（MB，0 表示不限）</span>
+                <input id="setMinSizeMB" type="number" min="0" step="1" />
+              </label>
+              <label class="scan-field scan-field-check">
+                <input id="setIgnoreHidden" type="checkbox" checked />
+                <span>跳过隐藏文件与隐藏目录</span>
+              </label>
+              <label class="scan-field scan-field-full">
+                <span>视频扩展名白名单（逗号分隔，影响扫描与播放白名单）</span>
+                <input id="setExtensions" class="lib-input" type="text"
+                       placeholder="mp4, avi, mkv, mov, wmv, flv, webm, m4v, mpg, mpeg, ts" autocomplete="off" />
+              </label>
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">缩略图生成参数</h3>
+            <div class="scan-settings-grid">
+              <label class="scan-field">
+                <span>每视频缩略帧数（1–24）</span>
+                <input id="setThumbFrames" type="number" min="1" max="24" step="1" />
+              </label>
+              <label class="scan-field">
+                <span>缩略图宽度（px，120–1920）</span>
+                <input id="setThumbWidth" type="number" min="120" max="1920" step="20" />
+              </label>
+              <label class="scan-field">
+                <span>JPG 质量 qscale（2–31，越小越清晰）</span>
+                <input id="setThumbQuality" type="number" min="2" max="31" step="1" />
+              </label>
+            </div>
+            <p class="lib-player-tip">修改以上参数后点击保存即写入 <code>config.json</code>，将在下次扫描（或「强制全量重建」）时生效。</p>
+            <div class="lib-add-actions">
+              <button id="saveScanSettingsBtn" class="btn-primary">保存扫描与缩略图设置</button>
+              <button id="resetScanSettingsBtn" class="btn-ghost">恢复默认参数</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 2：播放与快捷键 -->
+        <div id="tabPlayback" class="settings-pane" hidden>
+          <section id="libPlayerSection" class="lib-section local-only">
+            <h3 class="lib-section-title">外部播放器配置</h3>
+            <div class="lib-player-box">
+              <input id="libPlayerInput" class="lib-input" type="text"
+                     placeholder="留空使用系统默认播放器；可填 PotPlayerMini64.exe / mpv.exe 等完整路径…" autocomplete="off" />
+              <div class="lib-add-actions">
+                <button id="libSavePlayerBtn" class="btn-secondary">保存播放器</button>
+                <button id="libClearPlayerBtn" class="btn-ghost">恢复默认</button>
+              </div>
+              <p class="lib-player-tip">服务模式下「外部播放器 / 定位文件 / 打开真实目录」由后端直连启动（POST /api/open），无需注册 openvideo:// 协议。</p>
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">快捷标签配置（数字键 1–9）</h3>
+            <div class="lib-player-box">
+              <input id="settingsQuickTagInput" class="lib-input" type="text"
+                     placeholder="输入最多 9 个标签（逗号分隔），在详情弹窗按数字键 1–9 一键开关…" autocomplete="off" />
+              <div class="lib-add-actions">
+                <button id="settingsQuickTagSaveBtn" class="btn-secondary">保存快捷标签</button>
+              </div>
+              <p class="lib-player-tip">按顺序对应弹窗数字键 1 至 9；也可在视频详情弹窗中一键把当前标签存为快捷标签。</p>
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">默认浏览视图</h3>
+            <div class="lib-scan-controls">
+              <label class="tb-field">
+                视图模式
+                <select id="settingsViewSelect">
+                  <option value="grid">▦ 网格卡（刮擦预览）</option>
+                  <option value="quad">⊞ 四格平铺（2×2 静态 4 帧）</option>
+                  <option value="nine">⊟ 九格平铺（3×3 静态 9 帧）</option>
+                  <option value="list">☰ 紧凑列表</option>
+                </select>
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 3：数据与维护 -->
+        <div id="tabData" class="settings-pane" hidden>
+          <section class="lib-section">
+            <h3 class="lib-section-title">用户数据存储与备份</h3>
+            <p id="settingsPersistInfo" class="lib-player-tip"></p>
+            <div class="lib-add-actions">
+              <button id="exportBtn" class="btn-secondary" title="导出全部收藏/标签/分组/别名/备注/评分/封面/快捷标签">⬇ 导出用户数据 (JSON)</button>
+              <button id="importBtn" class="btn-secondary" title="从 JSON 文件导入并合并用户数据">⬆ 导入用户数据</button>
+              <input id="importFile" type="file" accept="application/json" hidden />
+            </div>
+          </section>
+
+          <section class="lib-section">
+            <h3 class="lib-section-title">失效数据清理</h3>
+            <p class="lib-player-tip">重建或删除媒体库时，已整理的标签/收藏默认软保留以防误删。如需彻底清理索引中已不存在的视频记录，可在此清理（会自动备份为 <code>userdata.bak.json</code>）。</p>
+            <div class="lib-add-actions">
+              <button id="settingsPruneBtn" class="btn-secondary lib-danger-btn">清理失效用户数据（先备份）</button>
+              <button id="settingsCleanThumbsBtn" class="btn-secondary" title="删除 thumbnails/ 中不再被索引引用的孤立缩略图">🧹 清理孤立缩略图缓存</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 网页内置目录选择器（层级高于媒体库弹窗，替代系统 PowerShell 选框） -->
+  <div id="dirPickerModal" class="modal" hidden>
+    <div class="modal-backdrop" data-dirpick-close></div>
+    <div class="modal-panel dir-picker-panel" role="dialog" aria-modal="true" aria-label="选择目录">
+      <button class="modal-close" data-dirpick-close title="关闭">✕</button>
+      <div class="dir-pick-body">
+        <h2 class="lib-title">📂 选择目录</h2>
+        <div class="dir-pick-toolbar">
+          <button id="dirPickRootsBtn" class="btn-secondary" title="回到盘符/根目录列表">💻 盘符/根</button>
+          <button id="dirPickUpBtn" class="btn-secondary" title="返回上级目录">↑ 上级</button>
+          <input id="dirPickPathInput" class="lib-input dir-pick-path" type="text"
+                 placeholder="输入完整目录路径，回车或点「前往」…" autocomplete="off" />
+          <button id="dirPickGoBtn" class="btn-secondary">前往</button>
+        </div>
+        <input id="dirPickFilterInput" class="lib-input dir-pick-filter" type="search"
+               placeholder="过滤当前列表中的子目录名…" autocomplete="off" />
+        <div id="dirPickList" class="dir-pick-list"></div>
+        <div class="dir-pick-footer">
+          <span id="dirPickSelected" class="dir-pick-selected"></span>
+          <button id="dirPickConfirmBtn" class="btn-primary">选择此目录</button>
+          <button id="dirPickCancelBtn" class="btn-ghost">取消</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 九格同播弹窗（3×3 同时播放最多 9 个已选视频） -->
+  <div id="ninePlayModal" class="modal nine-play-modal" hidden>
+    <div class="modal-backdrop" data-nine-close></div>
+    <div class="modal-panel nine-play-panel" role="dialog" aria-modal="true" aria-label="九格同播">
+      <div class="nine-play-head">
+        <span id="ninePlayTitle" class="nine-play-title">⊞ 9格同播</span>
+        <div class="nine-play-controls">
+          <button id="ninePlayAllBtn" type="button" class="btn-secondary">▶ 全部播放</button>
+          <button id="ninePauseAllBtn" type="button" class="btn-secondary">⏸ 全部暂停</button>
+          <button id="nineMuteAllBtn" type="button" class="btn-secondary">🔊 全部静音</button>
+          <button id="nineRestartAllBtn" type="button" class="btn-secondary">↺ 重头同播</button>
+          <button type="button" class="modal-close nine-close-inline" data-nine-close title="关闭并停止全部视频">✕</button>
+        </div>
+      </div>
+      <div id="ninePlayGrid" class="nine-play-grid"></div>
+    </div>
+  </div>
+
+  <script src="video_cache/index.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

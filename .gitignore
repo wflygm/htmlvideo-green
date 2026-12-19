@@ -1,0 +1,17 @@
+# 内置绿色运行环境（随 Release ZIP 分发，勿提交至 Git 源码库）
+runtime/
+
+# 个人配置与运行时缓存
+config.json
+video_cache/thumbnails/
+video_cache/userdata.json
+video_cache/userdata.bak.json
+video_cache/build.log
+
+# 打包与临时文件
+*.zip
+*.7z
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>网页播放 - 本地视频管理</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    html, body { height: 100%; margin: 0; background: #0a0c10; color: var(--text); }
+    .player-page {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 18px 18px;
+      gap: 12px;
+    }
+    .player-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    .player-title-wrap { min-width: 0; flex: 1 1 320px; }
+    .player-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .player-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .player-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .player-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      position: relative;
+    }
+    .player-stage video {
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      outline: none;
+      background: #000;
+    }
+    .player-err {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 24px;
+      background: rgba(10, 12, 16, 0.92);
+      text-align: center;
+      font-size: 14px;
+    }
+    .player-err[hidden] { display: none; }
+    body.mode-mobile .player-page {
+      padding: 8px;
+      gap: 8px;
+      height: 100dvh;
+    }
+    body.mode-mobile .player-bar { padding: 8px 10px; gap: 8px; }
+    body.mode-mobile .player-title { font-size: 14px; }
+    body.mode-mobile .player-sub { font-size: 11px; }
+    body.mode-mobile .player-actions .btn-ghost,
+    body.mode-mobile .player-actions .btn-secondary { padding: 5px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="player-page">
+    <header class="player-bar">
+      <div class="player-title-wrap">
+        <h1 id="pTitle" class="player-title">加载中…</h1>
+        <div id="pMeta" class="player-sub"></div>
+      </div>
+      <div class="player-actions">
+        <button id="pBackBtn" type="button" class="btn-ghost">← 返回</button>
+        <button id="pExtBtn" class="btn-secondary" hidden>🖥 外部播放器</button>
+        <button id="pRevealBtn" class="btn-ghost" hidden>📁 打开所在文件夹</button>
+      </div>
+    </header>
+    <main class="player-stage">
+      <video id="pVideo" controls autoplay preload="metadata"></video>
+      <div id="pErr" class="player-err" hidden>
+        <div id="pErrMsg">浏览器不支持该视频编码，可点击下方按钮改用外部播放器打开。</div>
+        <button id="pErrExtBtn" class="btn-primary">🖥 用外部播放器打开</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+  (function () {
+    const $ = (s) => document.querySelector(s);
+    const pTitle = $('#pTitle');
+    const pMeta = $('#pMeta');
+    const pVideo = $('#pVideo');
+    const pErr = $('#pErr');
+    const pErrMsg = $('#pErrMsg');
+    const pBackBtn = $('#pBackBtn');
+    const pExtBtn = $('#pExtBtn');
+    const pRevealBtn = $('#pRevealBtn');
+    const pErrExtBtn = $('#pErrExtBtn');
+
+    const params = new URLSearchParams(location.search);
+    const hash = params.get('hash') || '';
+    const isPhone = /Android|iPhone|iPod|Windows Phone|webOS|BlackBerry|Mobile/i.test(navigator.userAgent || '') ||
+      (window.matchMedia && window.matchMedia('(max-width: 768px) and (pointer: coarse)').matches);
+    const rawMode = params.get('mode');
+    const isLoopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
+    const mode = (rawMode === 'local' || rawMode === 'lan' || rawMode === 'mobile')
+      ? rawMode
+      : (isPhone ? 'mobile' : (!isLoopback ? 'lan' : 'local'));
+    const isRemote = mode === 'lan' || mode === 'mobile';
+    if (mode === 'mobile') document.body.classList.add('mode-mobile');
+    if (mode === 'lan') document.body.classList.add('mode-lan');
+    pBackBtn.addEventListener('click', () => {
+      if (window.history.length > 1) window.history.back();
+      else location.href = 'index.html' + (mode !== 'local' ? '?mode=' + mode : '');
+    });
+    let currentVideo = null;
+
+    function formatSize(bytes) {
+      if (bytes == null || !isFinite(bytes)) return '未知';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let n = bytes, i = 0;
+      while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+      return `${n.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+    }
+
+    async function callOpen(action, path) {
+      try {
+        const res = await fetch('/api/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, path }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      } catch (e) {
+        alert('打开失败: ' + e.message);
+      }
+    }
+
+    async function init() {
+      if (!hash) {
+        pTitle.textContent = '缺少视频 hash 参数';
+        pVideo.hidden = true;
+        pErrMsg.textContent = '缺少视频 hash 参数，请从列表页打开。';
+        pErrExtBtn.hidden = true;
+        pErr.hidden = false;
+        return;
+      }
+
+      try {
+        const [idxRes, udRes] = await Promise.all([
+          fetch('video_cache/index.json', { cache: 'no-store' }),
+          fetch('/api/userdata', { cache: 'no-store' }).catch(() => null),
+        ]);
+        if (idxRes.ok) {
+          const idx = await idxRes.json();
+          currentVideo = (idx.videos || []).find((x) => x && x.hash === hash) || null;
+        }
+        let title = currentVideo ? currentVideo.fileName : hash;
+        if (udRes && udRes.ok) {
+          const ud = await udRes.json();
+          const entry = ud && ud.byHash && ud.byHash[hash];
+          if (entry && entry.title) title = entry.title;
+        }
+        document.title = title + ' - 网页播放';
+        pTitle.textContent = title;
+        if (currentVideo) {
+          const parts = [];
+          if (currentVideo.width && currentVideo.height) parts.push(`${currentVideo.width}×${currentVideo.height}`);
+          if (currentVideo.videoCodec) parts.push(currentVideo.videoCodec.toUpperCase());
+          if (currentVideo.sizeBytes != null) parts.push(formatSize(currentVideo.sizeBytes));
+          if (!isRemote && currentVideo.fullPath) parts.push(currentVideo.fullPath);
+          pMeta.textContent = parts.join(' · ');
+          if (!isRemote) {
+            pExtBtn.hidden = false;
+            pRevealBtn.hidden = false;
+            pExtBtn.onclick = () => callOpen('play', currentVideo.fullPath);
+            pRevealBtn.onclick = () => callOpen('reveal', currentVideo.fullPath);
+            pErrExtBtn.onclick = () => callOpen('play', currentVideo.fullPath);
+          } else {
+            pExtBtn.hidden = true;
+            pRevealBtn.hidden = true;
+            pErrExtBtn.hidden = true;
+          }
+        } else {
+          pErrExtBtn.hidden = true;
+        }
+      } catch (_) {
+        pTitle.textContent = hash;
+      }
+
+      pVideo.src = '/api/stream?hash=' + encodeURIComponent(hash);
+    }
+
+    pVideo.addEventListener('error', () => {
+      const err = pVideo.error;
+      // 忽略主动中止(1)；若已加载元数据且仅遇到快速拖动引起的瞬时网络错误(2)，不误报不支持编码
+      if (err && err.code === 1) return;
+      if (err && err.code === 2 && pVideo.readyState >= 1) return;
+      pErrMsg.textContent = isRemote
+        ? '浏览器不支持该视频编码或加载失败（局域网/手机模式下仅支持网页播放）。'
+        : '浏览器不支持该视频编码或加载失败，可点击「外部播放器」打开。';
+      pErr.hidden = false;
+    });
+    pVideo.addEventListener('playing', () => { pErr.hidden = true; });
+    pVideo.addEventListener('canplay', () => { pErr.hidden = true; });
+
+    document.addEventListener('DOMContentLoaded', init);
+  })();
+  </script>
+</body>
+</html>
